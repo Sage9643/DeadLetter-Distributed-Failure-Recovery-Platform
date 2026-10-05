@@ -3,6 +3,12 @@
 
 [![CI](https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform/actions/workflows/ci.yml)
 
+- **GitHub Repository:** https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform
+- **Live Demo (dashboard):** https://deadletter-dashboard.onrender.com
+- **Public API:** https://deadletter-api.onrender.com
+
+> **Demo hosting note:** the live demo runs on Render's **Free tier**, where web services sleep after a period of inactivity. The first visit after idle time may need a short wake-up (cold start), and while the API or worker is asleep, requests can fail or queued jobs can wait until it wakes. This is a limitation of the free hosting, not a statement about the platform's design; the demo is not always-on and is not production-grade infrastructure. See [Public demo deployment](#public-demo-deployment-render-free-tier).
+
 Distributed jobs fail after partial progress, brokers and databases go down mid-flight, messages get redelivered, and workers crash while holding work. Simply retrying isn't enough — a system also has to know *when* to stop retrying, *where* to put work it can no longer process automatically, and how to recover that work safely once the underlying problem is fixed.
 
 DeadLetter is a production-oriented failure recovery platform built to demonstrate reliable asynchronous processing: retries with backoff, dead-lettering, safe replay, duplicate-delivery protection, failure classification, connection resilience, and operational observability — implemented, tested, and verified against real infrastructure rather than described in the abstract.
@@ -217,7 +223,7 @@ A React + Vite single-page app consuming the REST API and the `/ws` notification
 - **Reverse-proxy trust:** `app.set("trust proxy", 1)` — trusts exactly one hop (nginx), not an unbounded chain. This is safe specifically because the API has no published host port of its own in the production topology; nginx is the only thing that can ever be that one trusted hop. Covered by a dedicated unit test (`apps/api/src/__tests__/unit/trustProxy.test.ts`).
 - **Secrets:** never committed, never baked into a Docker image or the dashboard's JS bundle. `infra/docker-compose.prod.yml` reads every credential via Compose's `${VAR:?required}` interpolation, which fails loudly (not silently) if a value is missing.
 - **Network exposure:** in production, only the dashboard's nginx container publishes a host port. PostgreSQL and RabbitMQ (including its management UI) publish none — reachable only on the internal Docker network.
-- Public deployment should terminate real TLS in front of the dashboard's published port (see Production Deployment) — no certificate has been issued yet, since no public host exists yet.
+- **TLS:** the public demo is served over HTTPS by Render's platform edge. The repository's own Compose topology has no TLS termination of its own; a self-hosted deployment must put a TLS reverse proxy in front of the dashboard's published port (see Production Deployment).
 
 Full detail, including a real `npm audit` breakdown (0 vulnerabilities in the 122 production dependencies that actually ship; 5 dev-tooling-only findings in the dashboard's build toolchain, assessed and deliberately not force-upgraded), is in `docs/security.md`.
 
@@ -332,6 +338,24 @@ This is deliberately a separate, local-dev-only Compose file (`infra/docker-comp
 
 ## Production Deployment
 
+### Public demo deployment (Render Free tier)
+
+The public demo runs the same three application images (built from the `apps/api`, `apps/worker` and `apps/dashboard` Dockerfiles) as separate Render Docker web services, with Render PostgreSQL and a hosted RabbitMQ from CloudAMQP:
+
+```text
+Browser → Render Dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render Worker → Render PostgreSQL
+                                          └──────────── PostgreSQL (jobs + outbox) ────────────┘
+```
+
+- **Services:** `deadletter-dashboard`, `deadletter-api` and `deadletter-worker` (Docker, Free plan, Singapore region), plus a Render PostgreSQL database and a CloudAMQP RabbitMQ instance.
+- **Dashboard → API:** the dashboard's nginx proxies `/api` and `/ws` to the API's public HTTPS origin (`API_ORIGIN`), re-resolving DNS at request time and sending the correct SNI/Host for TLS.
+- **Worker:** Render Free hosts only web services, so the worker also runs a tiny HTTP health listener (responds `200 ok`; no business logic) purely for platform compatibility.
+- **Deploys:** at the time of writing, each of the three Render services is configured to auto-deploy from the `main` branch of this GitHub repository (checked against the Render service configuration).
+- **Free-tier limits:** services sleep after about 15 minutes without inbound traffic and wake on the next request (roughly a minute). A request from the dashboard to a sleeping API can return a 502 from Render's edge until the API is awake, and queued jobs are not processed while the worker sleeps. No uptime or availability is claimed for this demo.
+- **Not performance evidence:** none of the measured latency/load figures in this README were collected on the Render deployment.
+
+### Self-hosted Docker Compose topology
+
 ```text
 Internet
    │
@@ -353,7 +377,7 @@ dashboard (nginx, static build) ──/api, /ws──▶ api (Express + ws)
 
 `infra/docker-compose.prod.yml` runs `migrate` (one-shot, applies pending migrations and exits), `postgres`, `rabbitmq`, `api`, `worker`, and `dashboard` as Docker Compose services on a single host. `api` and `worker` both depend on `migrate` completing successfully and on `postgres`/`rabbitmq` reporting healthy before they start. `dashboard` is the **only** Compose service with a published host port.
 
-TLS termination is an external, deployment-layer responsibility — a reverse proxy or ingress (Caddy, nginx, a managed load balancer, a platform's built-in TLS, etc.) placed in front of this stack — and is **not** currently part of `infra/docker-compose.prod.yml`. No such proxy has actually been deployed as part of this repository; see `docs/deployment.md` for the target architecture and remaining steps.
+TLS termination is an external, deployment-layer responsibility — a reverse proxy or ingress (Caddy, nginx, a managed load balancer, a platform's built-in TLS, etc.) placed in front of this stack — and is **not** currently part of `infra/docker-compose.prod.yml`. No such proxy is deployed as part of this repository's Compose setup; see `docs/deployment.md` for the self-hosted target architecture.
 
 ```bash
 cd infra
@@ -365,7 +389,7 @@ docker compose -f docker-compose.prod.yml logs -f migrate api worker dashboard
 
 Every secret (`API_KEY`, database/broker credentials, `CORS_ALLOWED_ORIGINS`) is required via Compose's `${VAR:?required}` syntax — the stack refuses to start with any of them unset, rather than silently running with a default.
 
-**This topology has been run for real** — all containers healthy, nginx correctly proxying `/api` and `/ws`, `401` on an unauthenticated mutating request, a real job completing end-to-end (API → Postgres/outbox → RabbitMQ → worker → Postgres) — **on the project owner's own Docker Desktop environment. It has not yet been deployed to a public host.** Reaching a real, public URL still requires a VPS/domain the project owner controls and a decision about deployment access, none of which can be supplied from this environment — see `docs/deployment.md` for the exact remaining steps.
+**This Compose topology has been run for real** — all containers healthy, nginx correctly proxying `/api` and `/ws`, `401` on an unauthenticated mutating request, a real job completing end-to-end (API → Postgres/outbox → RabbitMQ → worker → Postgres) — on the project owner's own Docker Desktop environment. It has not been deployed to a VPS with its own domain/TLS; the public demo above uses Render instead. See `docs/deployment.md` for details.
 
 ---
 
@@ -420,7 +444,8 @@ Honestly documented, not hidden:
 - **Forward-only migrations** — no automated down-migration; a schema rollback would be a manual, deliberate `psql` operation.
 - **No per-attempt history table** — `total_attempt_count`/`replay_count` are lifetime aggregates only, not individual timestamped attempt records.
 - **Outbox durability, not exactly-once delivery** — a genuine duplicate publish after a dispatcher crash is a real, reproduced, accepted scenario; duplicate *processing* is separately prevented at the worker's claim layer.
-- **Not yet deployed to a public host** — validated locally against Docker Desktop; a real deployment still needs a VPS, a domain, and TLS termination.
+- **Public demo is Free-tier hosting** — Render Free services sleep when idle (cold starts; a sleeping API can yield 502s from the dashboard, and a sleeping worker leaves queued jobs waiting). No availability or uptime is claimed. The self-hosted Compose topology has not been deployed to a VPS with its own TLS.
+- **Correlation is by `jobId`, not request ID** — logs are structured (pino / pino-http) and `jobId` links API and worker log lines for a job, but no request/correlation ID is propagated from an API request through to the worker.
 - **Dev-tooling dependency findings** — 5 `npm audit` findings, all in the dashboard's build/test toolchain (vite/vitest/esbuild), none reachable in this project's actual usage, deliberately not force-upgraded (each fix is a semver-major bump deserving its own upgrade pass).
 - **WebSocket updates are near-real-time, not instant** — bounded by a 2-second poll interval; a job passing through multiple states within one interval is only broadcast at its final state.
 

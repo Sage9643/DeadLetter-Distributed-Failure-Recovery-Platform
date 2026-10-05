@@ -1,6 +1,19 @@
 # Deployment
 
-## Status: production topology validated locally; not yet deployed to a public host
+## Status: public demo on Render Free tier; production topology also validated locally
+
+### Public demo (Render Free tier + CloudAMQP)
+
+- Live dashboard: https://deadletter-dashboard.onrender.com
+- Public API: https://deadletter-api.onrender.com
+- Flow: Browser → Render dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render worker → Render PostgreSQL.
+- Three Docker web services (`deadletter-dashboard`, `deadletter-api`, `deadletter-worker`; Free plan, Singapore), built from the repo's own Dockerfiles. The worker additionally runs a small HTTP health listener (`apps/worker/src/health.ts`) only because Render Free hosts web services; it contains no business logic.
+- Each service is configured to auto-deploy from `main` of the GitHub repository (checked against the Render service configuration; this does not claim any particular deploy was auto-triggered).
+- The dashboard's nginx proxies `/api` and `/ws` to the API's HTTPS origin (`API_ORIGIN`), re-resolving DNS (`resolver` + variable `proxy_pass $api_upstream$request_uri`) and sending SNI/Host for the upstream.
+- **Free-tier behavior (observed, not guaranteed):** services sleep after ~15 minutes idle and wake on the next request. While the API is asleep, dashboard requests can return Render's own 502 page; with the API awake, the same configuration returns 200. While the worker is asleep, queued jobs wait. The demo is not always-on and is not production-grade availability.
+- No latency, throughput or availability figures have been measured on this deployment; the figures elsewhere in these docs come from local Docker Desktop runs.
+
+### Self-hosted Compose topology: validated locally; not deployed to a VPS
 
 The production Docker Compose topology (`infra/docker-compose.prod.yml`)
 has been run for real, on the project owner's own Windows/Docker
@@ -66,14 +79,11 @@ Desktop environment, and validated end to end (Phase 17):
   local Docker Desktop environment, not a production host or network
   path.
 
-**What this is not, yet:** this is local validation against Docker
-Desktop, not a public deployment. Nothing above is reachable from the
-internet, there is no real domain, and no TLS certificate has been
-issued. This document will be updated with a real URL the moment one
-exists, and not before. Reaching that point still requires the same
-external blocker as before: a VPS/cloud provider account and a domain
-the project owner controls, neither of which can be supplied from this
-session -- see "What's actually required to complete this" below.
+**What this is not:** this section is local validation against Docker
+Desktop, not the public Render demo described above. The self-hosted
+Compose stack has not been deployed to a VPS with its own domain or TLS
+certificate; doing so would still require the items under "What's
+actually required to complete this" below.
 
 **Known limitation carried forward from local validation, not yet
 re-verified against this topology:** the API key used during this
@@ -374,9 +384,9 @@ static SPA shell still loads).
   logs, a screenshot, committed by accident, etc.) -- exactly the
   situation from this project's own Phase 17 local validation round,
   where the key used has been exposed and must be treated as
-  compromised. It was never a production deployment's key (no public
-  deployment has happened yet), but the same rotation step applies
-  before any real deployment uses it.
+  compromised. It was a local-validation key and should not be reused
+  for any public deployment (including the Render demo); the same
+  rotation step applies if it ever was.
 
 ## Rollback considerations
 
