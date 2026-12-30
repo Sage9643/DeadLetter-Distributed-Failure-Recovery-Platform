@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, JobDetail as JobDetailType, replayJob } from "../api/client";
+import { ApiError, JobDetail as JobDetailType, replayDemoJob, replayJob } from "../api/client";
 import { getStoredApiKey, setStoredApiKey, clearStoredApiKey } from "../api/apiKey";
 import StatusBadge from "./StatusBadge";
 
@@ -7,11 +7,15 @@ export default function JobDetail({
   job,
   onBack,
   onReplayed,
+  demoEnabled = false,
 }: {
   job: JobDetailType;
   onBack: () => void;
   onReplayed: () => void;
+  demoEnabled?: boolean;
 }) {
+  // Demo jobs can be replayed by anyone while demo mode is on.
+  const isDemoJob = demoEnabled && job.type.startsWith("demo.");
   const [replaying, setReplaying] = useState(false);
   const [replayMessage, setReplayMessage] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
@@ -26,7 +30,7 @@ export default function JobDetail({
   // rather than silently failing with no explanation.
   async function handleReplay() {
     let apiKey = getStoredApiKey();
-    if (!apiKey) {
+    if (!isDemoJob && !apiKey) {
       const entered = window.prompt("Enter operator API key to replay this job:");
       if (!entered) return;
       apiKey = entered;
@@ -37,7 +41,7 @@ export default function JobDetail({
     setReplayMessage(null);
     setReplayError(null);
     try {
-      const result = await replayJob(job.id);
+      const result = await (isDemoJob ? replayDemoJob(job.id) : replayJob(job.id));
       setReplayMessage(`Replay queued (replay #${result.replayCount}).`);
       onReplayed();
     } catch (err) {
@@ -46,6 +50,7 @@ export default function JobDetail({
           clearStoredApiKey();
           setReplayError("Unauthorized -- incorrect operator key. Try Replay again to re-enter it.");
         } else if (err.status === 409) setReplayError("Job is no longer in a replayable state.");
+        else if (err.status === 429) setReplayError("Too many requests. Please wait a moment.");
         else if (err.status === 404) setReplayError("Job not found.");
         else setReplayError("Replay failed.");
       } else {

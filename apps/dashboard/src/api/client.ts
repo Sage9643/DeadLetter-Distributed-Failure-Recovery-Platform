@@ -66,6 +66,28 @@ export function getJob(id: string): Promise<JobDetail> {
   return request<JobDetail>(`/api/jobs/${id}`);
 }
 
+export type DemoScenario = "success" | "retry" | "dead_letter";
+
+export async function isDemoEnabled(): Promise<boolean> {
+  try {
+    return (await request<{ enabled: boolean }>("/api/demo")).enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+export function createDemoJob(scenario: DemoScenario): Promise<{ jobId: string; status: string }> {
+  return request("/api/demo/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scenario }),
+  });
+}
+
+export function replayDemoJob(id: string): Promise<{ jobId: string; status: string; replayCount: number }> {
+  return request(`/api/demo/jobs/${id}/replay`, { method: "POST" });
+}
+
 // Phase 16: replay is a state-changing, operator-only action and
 // requires the same "x-api-key" header the API's requireApiKey
 // middleware checks. The key is never embedded in this bundle -- it

@@ -280,6 +280,9 @@ All endpoints are relative to `/api`. See `docs/api.md` for full request/respons
 | `GET` | `/jobs` | none | 20 most recently active jobs. |
 | `GET` | `/jobs/:id` | none | Full job detail by id. |
 | `POST` | `/jobs/:id/replay` | `x-api-key` | Re-queue a `DEAD_LETTERED` job. Rate-limited, **not** backpressure-gated. |
+| `GET` | `/demo` | — | Reports that demo mode is on. All `/demo` routes return `404` unless `DEMO_MODE=true`. |
+| `POST` | `/demo/jobs` | — | Start one of three fixed sample jobs: `success`, `retry` or `dead_letter`. Rate-limited and backpressure-gated. |
+| `POST` | `/demo/jobs/:id/replay` | — | Replay a dead-lettered sample job. Other jobs return `404`. |
 | `GET` | `/stats` | none | Aggregate operational stats, including `pendingOutboxEvents`. |
 | `WS` | `/ws` | none | `job.updated` push notifications (notification-only, never authoritative). |
 
@@ -340,16 +343,18 @@ This is deliberately a separate, local-dev-only Compose file (`infra/docker-comp
 
 ### Public demo deployment (Render Free tier)
 
-The public demo runs the same three application images (built from the `apps/api`, `apps/worker` and `apps/dashboard` Dockerfiles) as separate Render Docker web services, with Render PostgreSQL and a hosted RabbitMQ from CloudAMQP:
+The public demo runs the same three application images (built from the `apps/api`, `apps/worker` and `apps/dashboard` Dockerfiles) as separate Render Docker web services, with Neon PostgreSQL and a hosted RabbitMQ from CloudAMQP:
 
 ```text
-Browser → Render Dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render Worker → Render PostgreSQL
+Browser → Render Dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render Worker → Neon PostgreSQL
                                           └──────────── PostgreSQL (jobs + outbox) ────────────┘
 ```
 
-- **Services:** `deadletter-dashboard`, `deadletter-api` and `deadletter-worker` (Docker, Free plan, Singapore region), plus a Render PostgreSQL database and a CloudAMQP RabbitMQ instance.
+- **Services:** `deadletter-dashboard`, `deadletter-api` and `deadletter-worker` (Docker, Free plan, Singapore region), plus a Neon PostgreSQL database and a CloudAMQP RabbitMQ instance.
 - **Dashboard → API:** the dashboard's nginx proxies `/api` and `/ws` to the API's public HTTPS origin (`API_ORIGIN`), re-resolving DNS at request time and sending the correct SNI/Host for TLS.
-- **Worker:** Render Free hosts only web services, so the worker also runs a tiny HTTP health listener (responds `200 ok`; no business logic) purely for platform compatibility.
+- **Demo buttons:** with `DEMO_MODE=true`, visitors can run three fixed sample jobs (one succeeds, one retries, one is dead-lettered and can be replayed) through the real pipeline without the operator key. The dashboard never sends a job type or payload.
+- **Migrations:** the API container applies `infra/migrations/*.sql` when it starts.
+- **Worker:** the API requests `WORKER_WAKE_URL` when a sample job is created, so a sleeping worker wakes up. Render Free hosts only web services, so the worker also runs a tiny HTTP health listener (responds `200 ok`; no business logic) purely for platform compatibility.
 - **Deploys:** at the time of writing, each of the three Render services is configured to auto-deploy from the `main` branch of this GitHub repository (checked against the Render service configuration).
 - **Free-tier limits:** services sleep after about 15 minutes without inbound traffic and wake on the next request (roughly a minute). A request from the dashboard to a sleeping API can return a 502 from Render's edge until the API is awake, and queued jobs are not processed while the worker sleeps. No uptime or availability is claimed for this demo.
 - **Not performance evidence:** none of the measured latency/load figures in this README were collected on the Render deployment.
@@ -399,9 +404,9 @@ Real, currently-verified results (no invented numbers — see `docs/testing.md` 
 
 | Suite | Result |
 |---|---|
-| API (Jest + ts-jest + Supertest, real PostgreSQL/RabbitMQ) | 21/21 suites, 97/97 tests passed |
-| Worker (Jest + ts-jest, real PostgreSQL) | 8/8 suites, 28/28 tests passed |
-| Dashboard (Vitest + Testing Library) | 13/13 tests passed |
+| API (Jest + ts-jest + Supertest, real PostgreSQL/RabbitMQ) | 23/23 suites, 109/109 tests passed |
+| Worker (Jest + ts-jest, real PostgreSQL) | 9/9 suites, 32/32 tests passed |
+| Dashboard (Vitest + Testing Library) | 15/15 tests passed |
 | Dashboard production build (`tsc -b && vite build`) | successful |
 | Script regression tests (`node:test`, `verify-*.js` helper functions) | 7/7 passed |
 

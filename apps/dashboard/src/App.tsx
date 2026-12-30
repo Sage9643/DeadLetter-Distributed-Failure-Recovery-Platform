@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { getStats, getRecentJobs, getJob, Stats, RecentJob, JobDetail as JobDetailType, ApiError } from "./api/client";
+import { getStats, getRecentJobs, getJob, isDemoEnabled, Stats, RecentJob, JobDetail as JobDetailType, ApiError } from "./api/client";
 import Overview from "./components/Overview";
 import JobList from "./components/JobList";
 import JobDetail from "./components/JobDetail";
+import DemoPanel from "./components/DemoPanel";
 import { useJobEvents } from "./ws/useJobEvents";
 
 const REFRESH_INTERVAL_MS = 15000;
+const RETRY_INTERVAL_MS = 5000;
 
 export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
@@ -14,6 +16,7 @@ export default function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [demoEnabled, setDemoEnabled] = useState(false);
 
   const { lastEvent, connectionState } = useJobEvents();
 
@@ -24,7 +27,7 @@ export default function App() {
       setJobs(jobsResult.jobs);
       setError(null);
     } catch {
-      setError("Unable to load dashboard data. Retrying...");
+      setError("Waking up the server. This can take about a minute; the page will load by itself.");
     } finally {
       setLoading(false);
     }
@@ -44,9 +47,19 @@ export default function App() {
 
   useEffect(() => {
     refreshOverview();
-    const interval = setInterval(refreshOverview, REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
   }, [refreshOverview]);
+
+  // Poll faster while the API is unreachable, so a sleeping demo server
+  // appears soon after it wakes.
+  useEffect(() => {
+    const interval = setInterval(refreshOverview, error ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [refreshOverview, error]);
+
+  const apiReachable = stats !== null;
+  useEffect(() => {
+    if (apiReachable) isDemoEnabled().then(setDemoEnabled);
+  }, [apiReachable]);
 
   useEffect(() => {
     if (selectedJobId) refreshSelectedJob(selectedJobId);
@@ -86,6 +99,7 @@ export default function App() {
 
       {!loading && !selectedJobId && stats && (
         <>
+          {demoEnabled && <DemoPanel onCreated={refreshOverview} />}
           <Overview stats={stats} />
           <h2>Recent Jobs</h2>
           <JobList jobs={jobs} onSelect={handleSelect} />
@@ -93,7 +107,7 @@ export default function App() {
       )}
 
       {selectedJobId && selectedJob && (
-        <JobDetail job={selectedJob} onBack={handleBack} onReplayed={() => refreshSelectedJob(selectedJobId)} />
+        <JobDetail job={selectedJob} onBack={handleBack} onReplayed={() => refreshSelectedJob(selectedJobId)} demoEnabled={demoEnabled} />
       )}
 
       {selectedJobId && !selectedJob && <p className="loading-state">Loading job...</p>}

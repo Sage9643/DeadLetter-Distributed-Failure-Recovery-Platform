@@ -5,6 +5,7 @@ import compression from "compression";
 import { jobsRouter } from "./routes/jobs";
 import { healthRouter } from "./routes/health";
 import { statsRouter } from "./routes/stats";
+import { demoRouter } from "./routes/demo";
 import { env } from "./config/env";
 import { logger } from "./logger";
 
@@ -109,6 +110,7 @@ app.use(express.json({ limit: env.JSON_BODY_LIMIT }));
 app.use("/api/health", healthRouter);
 app.use("/api/jobs", jobsRouter);
 app.use("/api/stats", statsRouter);
+app.use("/api/demo", demoRouter); // 404 unless DEMO_MODE=true
 
 // Phase 16: centralized error handler. Must be registered LAST (after
 // every route) -- Express only routes to a 4-arg middleware function

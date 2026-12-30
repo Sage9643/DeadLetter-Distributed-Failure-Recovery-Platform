@@ -56,7 +56,7 @@ describe("App", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Unable to load dashboard data/)).toBeInTheDocument();
+      expect(screen.getByText(/Waking up the server/)).toBeInTheDocument();
     });
   });
 

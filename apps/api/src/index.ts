@@ -7,6 +7,7 @@ import { logger } from "./logger";
 import { Broadcaster } from "./ws/broadcaster";
 import { startChangePoller, ChangePollerHandle } from "./ws/changePoller";
 import { startOutboxDispatcher, DispatcherHandle } from "./outbox/dispatcher";
+import { wakeWorker } from "./routes/demo";
 
 const server = http.createServer(app);
 
@@ -61,3 +62,5 @@ startChangePoller(pool, broadcaster)
   });
 
 outboxDispatcherHandle = startOutboxDispatcher(pool);
+
+wakeWorker(); // no-op unless this is the public demo

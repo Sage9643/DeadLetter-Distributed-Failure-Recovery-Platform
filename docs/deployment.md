@@ -6,7 +6,7 @@
 
 - Live dashboard: https://deadletter-dashboard.onrender.com
 - Public API: https://deadletter-api.onrender.com
-- Flow: Browser → Render dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render worker → Render PostgreSQL.
+- Flow: Browser → Render dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render worker → Neon PostgreSQL.
 - Three Docker web services (`deadletter-dashboard`, `deadletter-api`, `deadletter-worker`; Free plan, Singapore), built from the repo's own Dockerfiles. The worker additionally runs a small HTTP health listener (`apps/worker/src/health.ts`) only because Render Free hosts web services; it contains no business logic.
 - Each service is configured to auto-deploy from `main` of the GitHub repository (checked against the Render service configuration; this does not claim any particular deploy was auto-triggered).
 - The dashboard's nginx proxies `/api` and `/ws` to the API's HTTPS origin (`API_ORIGIN`), re-resolving DNS (`resolver` + variable `proxy_pass $api_upstream$request_uri`) and sending SNI/Host for the upstream.

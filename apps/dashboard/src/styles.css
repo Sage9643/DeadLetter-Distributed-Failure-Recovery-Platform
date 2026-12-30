@@ -6,6 +6,17 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color
 .connection-open { background: #16a34a33; color: #4ade80; }
 .connection-connecting { background: #d9770633; color: #fbbf24; }
 .connection-closed { background: #dc262633; color: #f87171; }
+.demo-panel { background: #1e293b; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; }
+.demo-panel h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.demo-panel p { margin: 0 0 12px; font-size: 0.85rem; color: #94a3b8; }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.demo-actions button { flex: 1 1 220px; text-align: left; background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 10px 14px; cursor: pointer; font: inherit; }
+.demo-actions button:hover:not(:disabled) { border-color: #60a5fa; }
+.demo-actions button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.demo-actions button:disabled { opacity: 0.6; cursor: wait; }
+.demo-actions strong { display: block; font-size: 0.9rem; }
+.demo-actions span { font-size: 0.8rem; color: #94a3b8; }
+.demo-panel .demo-message { margin: 12px 0 0; color: #e2e8f0; }
 .stat-cards { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .stat-card { background: #1e293b; padding: 16px 24px; border-radius: 8px; min-width: 140px; }
 .stat-value { font-size: 2rem; font-weight: bold; }

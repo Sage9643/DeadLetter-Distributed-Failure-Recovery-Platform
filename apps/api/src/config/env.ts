@@ -47,6 +47,14 @@ const envSchema = z.object({
   // deliberate, and configurable rather than an implicit library
   // default nobody chose.
   JSON_BODY_LIMIT: z.string().min(1).default("100kb"),
+  // Public demo endpoints (see routes/demo.ts). Off by default; only the
+  // exact string "true" turns them on.
+  DEMO_MODE: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // URL requested to wake a sleeping worker on the free demo host.
+  WORKER_WAKE_URL: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

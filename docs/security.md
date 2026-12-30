@@ -48,6 +48,21 @@ platform, which would be solving a problem this project doesn't have.
   it. See `apps/dashboard/src/api/apiKey.ts` and
   `apps/dashboard/src/components/JobDetail.tsx`.
 
+### Public demo endpoints
+
+`/api/demo/*` lets visitors run sample jobs without the API key. It returns
+`404` unless `DEMO_MODE=true`, and the exposure is limited by design:
+
+- The caller picks one of three fixed scenarios. Any job type or payload in
+  the request is ignored.
+- Replay works only on jobs whose type starts with `demo.`.
+- Requests pass a limit of 10 per minute per client address and 40 per
+  minute in total, plus the normal backpressure check on creation.
+- On Render several visitors can share one client address, because more
+  than one proxy sits in front of the API. They then share that budget.
+
+`POST /api/jobs` and `POST /api/jobs/:id/replay` still need the API key.
+
 ## CORS
 
 - `apps/api/src/app.ts` uses the `cors` package with an explicit
