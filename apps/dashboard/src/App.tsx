@@ -27,6 +27,8 @@ const RETRY_MS = 5000;
 const ACTIVE_REFRESH_MS = 700;
 const REPO_URL = "https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform";
 
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
 export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [jobs, setJobs] = useState<RecentJob[]>([]);
@@ -180,7 +182,8 @@ export default function App() {
             <h2 id="jobs-title">Latest jobs</h2>
             {stats && (
               <p>
-                {stats.totalJobs} jobs so far, {stats.totalAttempts} attempts, {stats.totalReplays} replayed
+                {plural(stats.totalJobs, "job")} so far, {plural(stats.totalAttempts, "attempt")}, {stats.totalReplays}{" "}
+                replayed
               </p>
             )}
           </div>

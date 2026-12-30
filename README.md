@@ -6,6 +6,11 @@
 - **GitHub Repository:** https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform
 - **Live Demo (dashboard):** https://deadletter-dashboard.onrender.com
 - **Public API:** https://deadletter-api.onrender.com
+- **Demo video:** [65-second walkthrough](docs/media/demo.mp4)
+
+[![A job is sent, retried, dead-lettered and replayed in the DeadLetter dashboard](docs/media/demo.gif)](docs/media/demo.mp4)
+
+*Recorded from the running application on a local stack, with captions added.*
 
 > **Demo hosting note:** the live demo runs on Render's **Free tier**, where web services sleep after a period of inactivity. The first visit after idle time may need a short wake-up (cold start), and while the API or worker is asleep, requests can fail or queued jobs can wait until it wakes. This is a limitation of the free hosting, not a statement about the platform's design; the demo is not always-on and is not production-grade infrastructure. See [Public demo deployment](#public-demo-deployment-render-free-tier).
 

@@ -14,11 +14,9 @@ export default function SendPanel({
   ready: boolean;
   onSent: (jobId: string) => void;
 }) {
-  const [sending, setSending] = useState<DemoScenario | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function send(id: DemoScenario) {
-    setSending(id);
     setError(null);
     try {
       onSent((await createDemoJob(id)).jobId);
@@ -29,8 +27,6 @@ export default function SendPanel({
           ? "That is a lot of jobs. Wait a minute, then send another."
           : "The job was not sent because the server could not be reached. Try again."
       );
-    } finally {
-      setSending(null);
     }
   }
 
@@ -38,8 +34,8 @@ export default function SendPanel({
     <div className="send">
       <div className="send-buttons">
         {SCENARIOS.map(({ id, title, detail }) => (
-          <button key={id} className={`send-${id}`} disabled={!ready || sending !== null} onClick={() => send(id)}>
-            <strong>{sending === id ? "Sending" : title}</strong>
+          <button key={id} className={`send-${id}`} disabled={!ready} onClick={() => send(id)}>
+            <strong>{title}</strong>
             <span>{detail}</span>
           </button>
         ))}
