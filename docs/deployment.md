@@ -4,13 +4,14 @@
 
 ### Public demo (Render Free tier + CloudAMQP)
 
-- Live dashboard: https://deadletter-dashboard.onrender.com
+- Live dashboard: https://deadletter-c6yg.onrender.com (static site; does not sleep)
 - Public API: https://deadletter-api.onrender.com
-- Flow: Browser → Render dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render worker → Neon PostgreSQL.
+- Flow: Browser (static dashboard) → Render API → CloudAMQP RabbitMQ → Render worker → Neon PostgreSQL.
 - Three Docker web services (`deadletter-dashboard`, `deadletter-api`, `deadletter-worker`; Free plan, Singapore), built from the repo's own Dockerfiles. The worker additionally runs a small HTTP health listener (`apps/worker/src/health.ts`) only because Render Free hosts web services; it contains no business logic.
 - Each service is configured to auto-deploy from `main` of the GitHub repository (checked against the Render service configuration; this does not claim any particular deploy was auto-triggered).
-- The dashboard's nginx proxies `/api` and `/ws` to the API's HTTPS origin (`API_ORIGIN`), re-resolving DNS (`resolver` + variable `proxy_pass $api_upstream$request_uri`) and sending SNI/Host for the upstream.
-- **Free-tier behavior (observed, not guaranteed):** services sleep after ~15 minutes idle and wake on the next request. While the API is asleep, dashboard requests can return Render's own 502 page; with the API awake, the same configuration returns 200. While the worker is asleep, queued jobs wait. The demo is not always-on and is not production-grade availability.
+- The static dashboard calls the API directly (`VITE_API_ORIGIN` at build time, `CORS_ALLOWED_ORIGINS` on the API) and wakes both services, also through the site's `/wake/api` and `/wake/worker` rewrites. Render sometimes answers wake-up requests from one network with 429.
+- The separate nginx container (`deadletter-dashboard`) proxies `/api` and `/ws` to the API's HTTPS origin (`API_ORIGIN`), re-resolving DNS (`resolver` + variable `proxy_pass $api_upstream$request_uri`) and sending SNI/Host for the upstream.
+- **Free-tier behavior (observed, not guaranteed):** services sleep after ~15 minutes idle and wake on the next request. While the worker is asleep, queued jobs wait. The demo is not always-on and is not production-grade availability.
 - No latency, throughput or availability figures have been measured on this deployment; the figures elsewhere in these docs come from local Docker Desktop runs.
 
 ### Self-hosted Compose topology: validated locally; not deployed to a VPS

@@ -4,15 +4,15 @@
 [![CI](https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform/actions/workflows/ci.yml)
 
 - **GitHub Repository:** https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform
-- **Live Demo (dashboard):** https://deadletter-dashboard.onrender.com
+- **Live Demo (dashboard):** https://deadletter-c6yg.onrender.com
 - **Public API:** https://deadletter-api.onrender.com
-- **Demo video:** [65-second walkthrough](https://deadletter-dashboard.onrender.com/demo.mp4)
+- **Demo video:** [65-second walkthrough](https://deadletter-c6yg.onrender.com/demo.mp4)
 
-[![A job is sent, retried, dead-lettered and replayed in the DeadLetter dashboard](docs/media/demo.gif)](https://deadletter-dashboard.onrender.com/demo.mp4)
+[![A job is sent, retried, dead-lettered and replayed in the DeadLetter dashboard](docs/media/demo.gif)](https://deadletter-c6yg.onrender.com/demo.mp4)
 
-*Recorded from the running application on a local stack, with captions added.*
+*Recorded from the running application on a local stack. Captions, no sound.*
 
-> **Demo hosting note:** the live demo runs on Render's **Free tier**, where web services sleep after a period of inactivity. The first visit after idle time may need a short wake-up (cold start), and while the API or worker is asleep, requests can fail or queued jobs can wait until it wakes. This is a limitation of the free hosting, not a statement about the platform's design; the demo is not always-on and is not production-grade infrastructure. See [Public demo deployment](#public-demo-deployment-render-free-tier).
+> **Demo hosting note:** the page itself is a static site and is always available. The API and worker behind it run on Render's **Free tier** and sleep after about 15 minutes without visitors. The page wakes them and shows its progress, which takes about a minute. This is a limit of the free hosting, not of the platform's design. See [Public demo deployment](#public-demo-deployment-render-free-tier).
 
 Distributed jobs fail after partial progress, brokers and databases go down mid-flight, messages get redelivered, and workers crash while holding work. Simply retrying isn't enough — a system also has to know *when* to stop retrying, *where* to put work it can no longer process automatically, and how to recover that work safely once the underlying problem is fixed.
 
@@ -350,20 +350,22 @@ This is deliberately a separate, local-dev-only Compose file (`infra/docker-comp
 
 ### Public demo deployment (Render Free tier)
 
-The public demo runs the same three application images (built from the `apps/api`, `apps/worker` and `apps/dashboard` Dockerfiles) as separate Render Docker web services, with Neon PostgreSQL and a hosted RabbitMQ from CloudAMQP:
+The public demo serves the dashboard as a static site and runs the API and worker images (built from the `apps/api` and `apps/worker` Dockerfiles) as Render web services, with Neon PostgreSQL and a hosted RabbitMQ from CloudAMQP:
 
 ```text
-Browser → Render Dashboard (nginx) → Render API → CloudAMQP RabbitMQ → Render Worker → Neon PostgreSQL
-                                          └──────────── PostgreSQL (jobs + outbox) ────────────┘
+Browser ── static dashboard (CDN)
+   └─ REST + WebSocket → Render API → CloudAMQP RabbitMQ → Render Worker → Neon PostgreSQL
+                             └──────────── PostgreSQL (jobs + outbox) ────────────┘
 ```
 
-- **Services:** `deadletter-dashboard`, `deadletter-api` and `deadletter-worker` (Docker, Free plan, Singapore region), plus a Neon PostgreSQL database and a CloudAMQP RabbitMQ instance.
-- **Dashboard → API:** the dashboard's nginx proxies `/api` and `/ws` to the API's public HTTPS origin (`API_ORIGIN`), re-resolving DNS at request time and sending the correct SNI/Host for TLS.
+- **Services:** `deadletter` (static site), `deadletter-api` and `deadletter-worker` (Docker, Free plan, Singapore region), plus a Neon PostgreSQL database and a CloudAMQP RabbitMQ instance. The nginx dashboard container still runs as `deadletter-dashboard`, as in the self-hosted topology below, but it sleeps like the other free services.
+- **Dashboard → API:** the browser calls the API directly. Its address is set at build time (`VITE_API_ORIGIN`, `VITE_WORKER_ORIGIN`), and the API allows the page through `CORS_ALLOWED_ORIGINS`.
+- **Waking up:** Render can refuse to wake a sleeping service for a given network with `429 Too Many Requests`. The page therefore asks both directly and through two rewrite rules on the static site (`/wake/api`, `/wake/worker`), and only every 30 seconds.
 - **Demo buttons:** with `DEMO_MODE=true`, visitors can run three fixed sample jobs (one succeeds, one retries, one is dead-lettered and can be replayed) through the real pipeline without the operator key. The dashboard never sends a job type or payload.
 - **Migrations:** the API container applies `infra/migrations/*.sql` when it starts.
 - **Worker:** the API requests `WORKER_WAKE_URL` when a sample job is created, so a sleeping worker wakes up. Render Free hosts only web services, so the worker also runs a tiny HTTP health listener (responds `200 ok`; no business logic) purely for platform compatibility.
-- **Deploys:** at the time of writing, each of the three Render services is configured to auto-deploy from the `main` branch of this GitHub repository (checked against the Render service configuration).
-- **Free-tier limits:** services sleep after about 15 minutes without inbound traffic and wake on the next request (roughly a minute). A request from the dashboard to a sleeping API can return a 502 from Render's edge until the API is awake, and queued jobs are not processed while the worker sleeps. No uptime or availability is claimed for this demo.
+- **Deploys:** at the time of writing, each Render service is configured to auto-deploy from the `main` branch of this GitHub repository (checked against the Render service configuration).
+- **Free-tier limits:** services sleep after about 15 minutes without inbound traffic and wake on the next request (roughly a minute). Queued jobs are not processed while the worker sleeps. No uptime or availability is claimed for this demo.
 - **Not performance evidence:** none of the measured latency/load figures in this README were collected on the Render deployment.
 
 ### Self-hosted Docker Compose topology
@@ -413,7 +415,7 @@ Real, currently-verified results (no invented numbers — see `docs/testing.md` 
 |---|---|
 | API (Jest + ts-jest + Supertest, real PostgreSQL/RabbitMQ) | 23/23 suites, 109/109 tests passed |
 | Worker (Jest + ts-jest, real PostgreSQL) | 9/9 suites, 32/32 tests passed |
-| Dashboard (Vitest + Testing Library) | 21/21 tests passed |
+| Dashboard (Vitest + Testing Library) | 23/23 tests passed |
 | Dashboard production build (`tsc -b && vite build`) | successful |
 | Script regression tests (`node:test`, `verify-*.js` helper functions) | 7/7 passed |
 
@@ -456,7 +458,7 @@ Honestly documented, not hidden:
 - **Forward-only migrations** — no automated down-migration; a schema rollback would be a manual, deliberate `psql` operation.
 - **No per-attempt history table** — `total_attempt_count`/`replay_count` are lifetime aggregates only, not individual timestamped attempt records.
 - **Outbox durability, not exactly-once delivery** — a genuine duplicate publish after a dispatcher crash is a real, reproduced, accepted scenario; duplicate *processing* is separately prevented at the worker's claim layer.
-- **Public demo is Free-tier hosting** — Render Free services sleep when idle (cold starts; a sleeping API can yield 502s from the dashboard, and a sleeping worker leaves queued jobs waiting). No availability or uptime is claimed. The self-hosted Compose topology has not been deployed to a VPS with its own TLS.
+- **Public demo is Free-tier hosting** — the API and worker sleep when idle, so the first visit waits about a minute, and a sleeping worker leaves queued jobs waiting. No availability or uptime is claimed. The self-hosted Compose topology has not been deployed to a VPS with its own TLS.
 - **Correlation is by `jobId`, not request ID** — logs are structured (pino / pino-http) and `jobId` links API and worker log lines for a job, but no request/correlation ID is propagated from an API request through to the worker.
 - **Dev-tooling dependency findings** — 5 `npm audit` findings, all in the dashboard's build/test toolchain (vite/vitest/esbuild), none reachable in this project's actual usage, deliberately not force-upgraded (each fix is a semver-major bump deserving its own upgrade pass).
 - **WebSocket updates are near-real-time, not instant** — bounded by a 2-second poll interval; a job passing through multiple states within one interval is only broadcast at its final state.
