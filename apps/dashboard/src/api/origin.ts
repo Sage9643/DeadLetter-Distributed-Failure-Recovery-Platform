@@ -14,7 +14,7 @@ export function socketUrl(): string {
 // and through this page's own host. The answers do not matter.
 export function wakeServices(): void {
   if (!API_ORIGIN) return;
-  const urls = [`${API_ORIGIN}/api/health/live`, "/wake/api", "/wake/worker"];
+  const urls = [`${API_ORIGIN}/api/health`, "/wake/api", "/wake/worker"];
   if (WORKER_ORIGIN) urls.push(WORKER_ORIGIN);
   for (const url of urls) void fetch(url, { mode: "no-cors", cache: "no-store" }).catch(() => {});
 }

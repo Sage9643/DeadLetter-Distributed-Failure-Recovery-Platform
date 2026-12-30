@@ -21,7 +21,7 @@ describe("API origin", () => {
     expect(socketUrl()).toBe("wss://api.test/ws");
     wakeServices();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
-      "https://api.test/api/health/live",
+      "https://api.test/api/health",
       "/wake/api",
       "/wake/worker",
       "https://worker.test",
