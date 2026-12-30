@@ -206,10 +206,12 @@ No claim of zero downtime or high availability is made anywhere — this is a si
 
 A React + Vite single-page app consuming the REST API and the `/ws` notification channel:
 
-- **Overview** — total jobs, total replays, total attempts, and pending outbox events as stat cards, plus a per-status distribution (`QUEUED`/`PROCESSING`/`RETRYING`/`COMPLETED`/`DEAD_LETTERED`/`FAILED`).
-- **Job list** — the 20 most recently active jobs, click-through to detail.
-- **Job detail** — full job fields, lifetime aggregate counters (`total_attempt_count`, `replay_count`), dead-letter metadata when present, and a **Replay** action for `DEAD_LETTERED` jobs only.
-- **Live updates** — a WebSocket connection surfaces a `Live` / `Connecting…` / `Offline (REST fallback active)` indicator in the header. Every `job.updated` event triggers a REST refetch (the event payload itself is never trusted as authoritative), and an independent 15-second periodic REST refresh runs regardless of WebSocket state. Reconnection uses exponential backoff (1s → 15s capped).
+- **Send buttons** — three fixed sample jobs: one works, one fails twice and then works, one ends up as a dead letter until it is replayed (shown when `DEMO_MODE=true`).
+- **Sorting line** — every recent job as a tile that moves between Queue, Worker, Waiting to retry, Completed and Dead letters, with its attempts used and a countdown to the next retry.
+- **Job details** — a side panel with the steps this browser has seen, lifetime counters (`total_attempt_count`, `replay_count`), the dead-letter reason, and **Replay job** for `DEAD_LETTERED` jobs only.
+- **Latest jobs** — the 20 most recently active jobs, filterable by stage, with overall totals.
+- **What happens when something breaks** — an explorer of five failures, which part each one hits and how the system recovers, next to live health from `/api/health/ready`.
+- **Live updates** — a WebSocket connection surfaces its state in the header. Every `job.updated` event triggers a REST refetch (the event payload itself is never trusted as authoritative), and an independent 15-second periodic REST refresh runs regardless of WebSocket state. Reconnection uses exponential backoff (1s → 15s capped).
 - **Authentication behavior** — read-only views need no key. Replay is a state-changing, operator-only action: on first use the dashboard prompts for the operator API key, holds it only in that browser tab's `sessionStorage` (never in the built JS bundle), and a `401` response clears the stored key and asks the operator to re-enter it.
 
 ---
@@ -406,7 +408,7 @@ Real, currently-verified results (no invented numbers — see `docs/testing.md` 
 |---|---|
 | API (Jest + ts-jest + Supertest, real PostgreSQL/RabbitMQ) | 23/23 suites, 109/109 tests passed |
 | Worker (Jest + ts-jest, real PostgreSQL) | 9/9 suites, 32/32 tests passed |
-| Dashboard (Vitest + Testing Library) | 15/15 tests passed |
+| Dashboard (Vitest + Testing Library) | 21/21 tests passed |
 | Dashboard production build (`tsc -b && vite build`) | successful |
 | Script regression tests (`node:test`, `verify-*.js` helper functions) | 7/7 passed |
 

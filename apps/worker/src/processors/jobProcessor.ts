@@ -40,11 +40,9 @@ export async function processJob(job: ProcessableJob): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, workDurationMs(payload)));
 
   if (payload?.succeedAfterReplay === true && (job.replay_count ?? 0) === 0) {
-    throw new NonRetryableError(`Simulated failure for job type "${job.type}": succeeds once replayed`);
+    throw new NonRetryableError("Simulated outage: a downstream service is unavailable");
   }
   if (typeof payload?.succeedOnAttempt === "number" && (job.attempt_count ?? 1) < payload.succeedOnAttempt) {
-    throw new Error(
-      `Simulated temporary failure for job type "${job.type}" (attempt ${job.attempt_count ?? 1})`
-    );
+    throw new Error(`Simulated timeout: a downstream service did not answer (attempt ${job.attempt_count ?? 1})`);
   }
 }

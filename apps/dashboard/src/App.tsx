@@ -1,116 +1,212 @@
-import { useCallback, useEffect, useState } from "react";
-import { getStats, getRecentJobs, getJob, isDemoEnabled, Stats, RecentJob, JobDetail as JobDetailType, ApiError } from "./api/client";
-import Overview from "./components/Overview";
-import JobList from "./components/JobList";
-import JobDetail from "./components/JobDetail";
-import DemoPanel from "./components/DemoPanel";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  getJob,
+  getReadiness,
+  getRecentJobs,
+  getStats,
+  isDemoEnabled,
+  type JobDetail,
+  type Readiness,
+  type RecentJob,
+  type Stats,
+} from "./api/client";
+import Board from "./components/Board";
+import Failures from "./components/Failures";
+import JobDrawer from "./components/JobDrawer";
+import JobTable, { type Filter } from "./components/JobTable";
+import SendPanel from "./components/SendPanel";
+import { describe, isActive, isDemoJob, jobName, recordSightings, type SightingLog } from "./lib/jobs";
+import { useNow } from "./lib/useNow";
+import { useReplay } from "./lib/useReplay";
 import { useJobEvents } from "./ws/useJobEvents";
 
-const REFRESH_INTERVAL_MS = 15000;
-const RETRY_INTERVAL_MS = 5000;
+const IDLE_REFRESH_MS = 15000;
+const RETRY_MS = 5000;
+// WebSocket notices arrive every 2 s at most, so short steps would be missed.
+// While a job is moving, the page also asks for itself.
+const ACTIVE_REFRESH_MS = 700;
+const REPO_URL = "https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform";
 
 export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [jobs, setJobs] = useState<RecentJob[]>([]);
-  const [selectedJob, setSelectedJob] = useState<JobDetailType | null>(null);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
+  const [demo, setDemo] = useState<boolean | null>(null); // null until the API has answered
+  const demoEnabled = demo === true;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedJob, setSelectedJob] = useState<JobDetail | null>(null);
+  const [latest, setLatest] = useState<RecentJob | null>(null);
+  const [log, setLog] = useState<SightingLog>({});
+  const logRef = useRef<SightingLog | null>(null);
+  const inFlight = useRef(false);
+  const openedAt = useRef(Date.now());
+  const tableRef = useRef<HTMLElement>(null);
 
   const { lastEvent, connectionState } = useJobEvents();
 
-  const refreshOverview = useCallback(async () => {
+  const refresh = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     try {
-      const [statsResult, jobsResult] = await Promise.all([getStats(), getRecentJobs()]);
-      setStats(statsResult);
-      setJobs(jobsResult.jobs);
-      setError(null);
+      const [nextStats, { jobs: nextJobs }] = await Promise.all([getStats(), getRecentJobs()]);
+      const first = logRef.current === null;
+      const result = recordSightings(logRef.current ?? {}, nextJobs);
+      logRef.current = result.log;
+      setLog(result.log);
+      setStats(nextStats);
+      setJobs(nextJobs);
+      setUnreachable(false);
+      if (!first && result.changed[0]) setLatest(result.changed[0]);
     } catch {
-      setError("Waking up the server. This can take about a minute; the page will load by itself.");
+      setUnreachable(true);
     } finally {
-      setLoading(false);
+      inFlight.current = false;
     }
   }, []);
 
-  const refreshSelectedJob = useCallback(async (id: string) => {
-    try {
-      const job = await getJob(id);
-      setSelectedJob(job);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setSelectedJob(null);
-        setSelectedJobId(null);
-      }
+  const moving = jobs.some((job) => isActive(job.status));
+  const interval = unreachable ? RETRY_MS : moving ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS;
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh, lastEvent]);
+
+  useEffect(() => {
+    const id = setInterval(refresh, interval);
+    return () => clearInterval(id);
+  }, [refresh, interval]);
+
+  const reachable = stats !== null && !unreachable;
+  useEffect(() => {
+    if (!reachable) {
+      setReadiness(null);
+      return;
     }
-  }, []);
+    void isDemoEnabled().then(setDemo);
+    void getReadiness().then(setReadiness);
+  }, [reachable]);
 
+  // Refetch the open job whenever its row changes.
+  const selectedStamp = jobs.find((job) => job.id === selectedId)?.updated_at;
   useEffect(() => {
-    refreshOverview();
-  }, [refreshOverview]);
-
-  // Poll faster while the API is unreachable, so a sleeping demo server
-  // appears soon after it wakes.
-  useEffect(() => {
-    const interval = setInterval(refreshOverview, error ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [refreshOverview, error]);
-
-  const apiReachable = stats !== null;
-  useEffect(() => {
-    if (apiReachable) isDemoEnabled().then(setDemoEnabled);
-  }, [apiReachable]);
-
-  useEffect(() => {
-    if (selectedJobId) refreshSelectedJob(selectedJobId);
-  }, [selectedJobId, refreshSelectedJob]);
-
-  // WebSocket events are notifications only -- on any job.updated event,
-  // refetch the authoritative REST data rather than trusting the event
-  // payload itself.
-  useEffect(() => {
-    if (!lastEvent) return;
-    refreshOverview();
-    if (selectedJobId && lastEvent.jobId === selectedJobId) {
-      refreshSelectedJob(selectedJobId);
+    if (!selectedId) {
+      setSelectedJob(null);
+      return;
     }
-  }, [lastEvent, refreshOverview, refreshSelectedJob, selectedJobId]);
+    let current = true;
+    getJob(selectedId)
+      .then((job) => current && setSelectedJob(job))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [selectedId, selectedStamp]);
 
-  function handleSelect(id: string) {
-    setSelectedJobId(id);
+  const closeDrawer = useCallback(() => setSelectedId(null), []);
+  const { replay, busy: replaying, error: replayError } = useReplay(demoEnabled, refresh);
+
+  function showAll(lane: Filter) {
+    setFilter(lane);
+    tableRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
 
-  function handleBack() {
-    setSelectedJobId(null);
-    setSelectedJob(null);
-  }
+  const waited = Math.round((useNow(!reachable, 1000) - openedAt.current) / 1000);
+  const canReplayLatest = latest?.status === "DEAD_LETTERED" && demoEnabled && isDemoJob(latest.type);
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <h1>DeadLetter Operational Dashboard</h1>
-        <span className={`connection-indicator connection-${connectionState}`}>
-          {connectionState === "open" ? "Live" : connectionState === "connecting" ? "Connecting..." : "Offline (REST fallback active)"}
-        </span>
+    <>
+      <header className="top">
+        <div className="wrap">
+          <a className="brand" href="/">
+            DeadLetter
+          </a>
+          <span className={`live live-${reachable ? connectionState : "closed"}`} role="status">
+            {!reachable ? "Connecting" : connectionState === "open" ? "Live updates on" : "Refreshing every few seconds"}
+          </span>
+          <a href={REPO_URL}>Source on GitHub</a>
+        </div>
       </header>
 
-      {error && <p className="global-error">{error}</p>}
-      {loading && <p className="loading-state">Loading...</p>}
+      <main className="wrap">
+        <section className="intro">
+          <h1>
+            <span>Send a job.</span> <span>Break it.</span> <span>Watch it recover.</span>
+          </h1>
+          <p>
+            DeadLetter runs background jobs and keeps them safe through crashes, outages and bad data. The jobs you send
+            here go through a real API, database, message queue and worker.
+          </p>
+        </section>
 
-      {!loading && !selectedJobId && stats && (
-        <>
-          {demoEnabled && <DemoPanel onCreated={refreshOverview} />}
-          <Overview stats={stats} />
-          <h2>Recent Jobs</h2>
-          <JobList jobs={jobs} onSelect={handleSelect} />
-        </>
+        {demo !== false && <SendPanel ready={reachable && demoEnabled} onSent={() => void refresh()} />}
+
+        <Board jobs={jobs} counts={stats?.byStatus ?? {}} onSelect={setSelectedId} onShowAll={showAll}>
+          {!reachable ? (
+            <>
+              <strong>{stats ? "Reconnecting to the server" : "Waking up the server"}</strong>
+              <p>
+                {stats
+                  ? "This page keeps trying and will continue by itself."
+                  : `It sleeps when nobody is visiting and needs about a minute. ${waited} seconds so far.`}
+              </p>
+            </>
+          ) : latest ? (
+            <>
+              <strong>{jobName(latest.type)}</strong>
+              <p>{describe(latest.status, latest.attempt_count, latest.max_attempts)}</p>
+              {canReplayLatest && (
+                <button className="primary" disabled={replaying} onClick={() => replay(latest)}>
+                  {replaying ? "Replaying" : "Replay job"}
+                </button>
+              )}
+              {replayError && (
+                <p className="error" role="alert">
+                  {replayError}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <strong>Nothing is moving</strong>
+              <p>{demoEnabled ? "Send a job to set the line in motion." : "New jobs will appear here."}</p>
+            </>
+          )}
+        </Board>
+
+        <section className="jobs" ref={tableRef} aria-labelledby="jobs-title">
+          <div className="section-head">
+            <h2 id="jobs-title">Latest jobs</h2>
+            {stats && (
+              <p>
+                {stats.totalJobs} jobs so far, {stats.totalAttempts} attempts, {stats.totalReplays} replayed
+              </p>
+            )}
+          </div>
+          <JobTable jobs={jobs} filter={filter} onFilter={setFilter} onSelect={setSelectedId} />
+        </section>
+
+        <Failures readiness={readiness} />
+      </main>
+
+      <footer>
+        <div className="wrap">
+          <p>Built by Lishika Marwah with Node.js, TypeScript, PostgreSQL, RabbitMQ and React.</p>
+          <a href={`${REPO_URL}#readme`}>Read how it works</a>
+        </div>
+      </footer>
+
+      {selectedId && (
+        <JobDrawer
+          key={selectedId}
+          job={selectedJob?.id === selectedId ? selectedJob : null}
+          history={log[selectedId] ?? []}
+          demoEnabled={demoEnabled}
+          onClose={closeDrawer}
+          onReplayed={refresh}
+        />
       )}
-
-      {selectedJobId && selectedJob && (
-        <JobDetail job={selectedJob} onBack={handleBack} onReplayed={() => refreshSelectedJob(selectedJobId)} demoEnabled={demoEnabled} />
-      )}
-
-      {selectedJobId && !selectedJob && <p className="loading-state">Loading job...</p>}
-    </div>
+    </>
   );
 }

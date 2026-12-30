@@ -16,7 +16,7 @@ describe("processJob simulated outcomes", () => {
 
   it("succeedOnAttempt fails retryably before the target attempt, then succeeds", async () => {
     const early = processJob(job({ succeedOnAttempt: 3 }, { attempt_count: 2 }));
-    await expect(early).rejects.toThrow("temporary failure");
+    await expect(early).rejects.toThrow("Simulated timeout");
     await expect(early).rejects.not.toBeInstanceOf(NonRetryableError);
     await expect(processJob(job({ succeedOnAttempt: 3 }, { attempt_count: 3 }))).resolves.toBeUndefined();
   });

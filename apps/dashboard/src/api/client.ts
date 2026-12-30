@@ -66,6 +66,20 @@ export function getJob(id: string): Promise<JobDetail> {
   return request<JobDetail>(`/api/jobs/${id}`);
 }
 
+export interface Readiness {
+  postgres: "ok" | "error";
+  rabbitmq: "ok" | "error";
+}
+
+// The endpoint answers 503 with the same body when a dependency is down.
+export async function getReadiness(): Promise<Readiness | null> {
+  try {
+    return await request<Readiness>("/api/health/ready");
+  } catch (err) {
+    return err instanceof ApiError && err.body ? (err.body as Readiness) : null;
+  }
+}
+
 export type DemoScenario = "success" | "retry" | "dead_letter";
 
 export async function isDemoEnabled(): Promise<boolean> {
@@ -92,7 +106,7 @@ export function replayDemoJob(id: string): Promise<{ jobId: string; status: stri
 // requires the same "x-api-key" header the API's requireApiKey
 // middleware checks. The key is never embedded in this bundle -- it
 // comes from sessionStorage, entered by the operator at runtime (see
-// components/JobDetail.tsx and api/apiKey.ts).
+// components/JobDrawer.tsx and api/apiKey.ts).
 export function replayJob(id: string): Promise<{ jobId: string; status: string; replayCount: number }> {
   const apiKey = getStoredApiKey();
   return request(`/api/jobs/${id}/replay`, {
