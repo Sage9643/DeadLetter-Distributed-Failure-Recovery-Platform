@@ -39,6 +39,12 @@ RUN npm install --omit=dev
 
 COPY --from=build /repo/apps/api/dist ./dist
 
+# Schema migrations ship with the image so that a host without a
+# separate one-shot migrate step (Render Free) can still bring an empty
+# database up to date at startup. See the CMD below.
+COPY infra/migrations ./migrations
+ENV MIGRATIONS_DIR=/app/migrations
+
 # Runs as a non-root user -- the node:22-alpine base image already
 # defines one (uid 1000, "node"), no need to create a new one.
 USER node
@@ -55,4 +61,10 @@ EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD wget -q -O- http://localhost:3000/api/health || exit 1
 
-CMD ["node", "dist/index.js"]
+# Migrations are idempotent (schema_migrations ledger plus an advisory
+# lock), so running them on every start is safe, including alongside the
+# Compose `migrate` service. A migration failure is logged but does not
+# stop the API: it is designed to start while PostgreSQL is unreachable
+# and report that through /api/health/ready. `exec` keeps node as PID 1
+# so SIGTERM still triggers the graceful shutdown.
+CMD ["sh", "-c", "node dist/scripts/migrate.js; exec node dist/index.js"]

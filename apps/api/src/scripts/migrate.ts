@@ -99,7 +99,11 @@ async function main(): Promise<void> {
     return;
   }
 
-  const client = new Client({ connectionString: databaseUrl });
+  const client = new Client({
+    connectionString: databaseUrl,
+    // Fail fast instead of hanging startup when the host is unreachable.
+    connectionTimeoutMillis: 15_000,
+  });
   await client.connect();
 
   try {
