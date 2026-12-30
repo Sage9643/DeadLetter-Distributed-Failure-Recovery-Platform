@@ -6,9 +6,9 @@
 - **GitHub Repository:** https://github.com/Sage9643/DeadLetter-Distributed-Failure-Recovery-Platform
 - **Live Demo (dashboard):** https://deadletter-dashboard.onrender.com
 - **Public API:** https://deadletter-api.onrender.com
-- **Demo video:** [65-second walkthrough](docs/media/demo.mp4)
+- **Demo video:** [65-second walkthrough](https://deadletter-dashboard.onrender.com/demo.mp4)
 
-[![A job is sent, retried, dead-lettered and replayed in the DeadLetter dashboard](docs/media/demo.gif)](docs/media/demo.mp4)
+[![A job is sent, retried, dead-lettered and replayed in the DeadLetter dashboard](docs/media/demo.gif)](https://deadletter-dashboard.onrender.com/demo.mp4)
 
 *Recorded from the running application on a local stack, with captions added.*
 
