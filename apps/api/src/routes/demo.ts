@@ -35,9 +35,13 @@ const globalLimiter = createRateLimiter({ capacity: 40, windowSeconds: 60, ident
 // HTTP request. Best effort: jobs stay safely queued if this fails.
 export function wakeWorker(): void {
   if (!env.DEMO_MODE || !env.WORKER_WAKE_URL) return;
-  fetch(env.WORKER_WAKE_URL, { signal: AbortSignal.timeout(90_000) }).catch((err: unknown) => {
-    logger.warn({ err }, "Could not wake the demo worker");
-  });
+  fetch(env.WORKER_WAKE_URL, { signal: AbortSignal.timeout(90_000) })
+    .then((res) => {
+      if (!res.ok) logger.warn({ status: res.status }, "The host refused to wake the demo worker");
+    })
+    .catch((err: unknown) => {
+      logger.warn({ err }, "Could not wake the demo worker");
+    });
 }
 
 const requireDemoMode: RequestHandler = (_req, res, next) => {

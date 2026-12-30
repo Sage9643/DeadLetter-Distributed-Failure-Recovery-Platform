@@ -10,6 +10,7 @@ import {
   type RecentJob,
   type Stats,
 } from "./api/client";
+import { wakeServices } from "./api/origin";
 import Board from "./components/Board";
 import Failures from "./components/Failures";
 import JobDrawer from "./components/JobDrawer";
@@ -21,7 +22,8 @@ import { useReplay } from "./lib/useReplay";
 import { useJobEvents } from "./ws/useJobEvents";
 
 const IDLE_REFRESH_MS = 15000;
-const RETRY_MS = 5000;
+const RETRY_MS = 10000;
+const WAKE_MS = 30000;
 // WebSocket notices arrive every 2 s at most, so short steps would be missed.
 // While a job is moving, the page also asks for itself.
 const ACTIVE_REFRESH_MS = 700;
@@ -43,16 +45,22 @@ export default function App() {
   const [log, setLog] = useState<SightingLog>({});
   const logRef = useRef<SightingLog | null>(null);
   const inFlight = useRef(false);
+  const awake = useRef(false);
   const openedAt = useRef(Date.now());
   const tableRef = useRef<HTMLElement>(null);
 
-  const { lastEvent, connectionState } = useJobEvents();
+  const reachable = stats !== null && !unreachable;
+  const { lastEvent, connectionState } = useJobEvents(reachable);
 
   const refresh = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      const [nextStats, { jobs: nextJobs }] = await Promise.all([getStats(), getRecentJobs()]);
+      // One request at a time while asleep; both together once it answers.
+      const statsRequest = getStats();
+      if (!awake.current) await statsRequest;
+      const [nextStats, { jobs: nextJobs }] = await Promise.all([statsRequest, getRecentJobs()]);
+      awake.current = true;
       const first = logRef.current === null;
       const result = recordSightings(logRef.current ?? {}, nextJobs);
       logRef.current = result.log;
@@ -62,6 +70,7 @@ export default function App() {
       setUnreachable(false);
       if (!first && result.changed[0]) setLatest(result.changed[0]);
     } catch {
+      awake.current = false;
       setUnreachable(true);
     } finally {
       inFlight.current = false;
@@ -80,7 +89,17 @@ export default function App() {
     return () => clearInterval(id);
   }, [refresh, interval]);
 
-  const reachable = stats !== null && !unreachable;
+  // The worker sleeps separately, so wake it even if the API answers at once.
+  useEffect(() => {
+    wakeServices();
+  }, []);
+
+  useEffect(() => {
+    if (reachable) return;
+    const id = setInterval(wakeServices, WAKE_MS);
+    return () => clearInterval(id);
+  }, [reachable]);
+
   useEffect(() => {
     if (!reachable) {
       setReadiness(null);

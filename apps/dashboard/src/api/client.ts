@@ -1,4 +1,5 @@
 import { getStoredApiKey } from "./apiKey";
+import { API_ORIGIN } from "./origin";
 
 export interface Stats {
   totalJobs: number;
@@ -40,8 +41,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, options);
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(API_ORIGIN + path, options);
   if (!res.ok) {
     let body: unknown = null;
     try {
